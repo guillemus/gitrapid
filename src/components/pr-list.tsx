@@ -1,4 +1,5 @@
 import { qcMem } from '@/lib/query-client'
+import { formatRelativeTime } from '@/lib/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 
@@ -177,14 +178,10 @@ function PRListItem(props: { owner: string; repo: string; pr: PRList[number] }) 
                         <span className="text-muted-foreground">#{props.pr.number}</span>
                         <span className="font-medium truncate">{props.pr.title}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <span>
-                            opened{' '}
-                            {new Date(props.pr.created_at).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                            })}{' '}
-                            by {props.pr.user.login}
+                            opened {formatRelativeTime(props.pr.created_at)} by{' '}
+                            {props.pr.user.login}
                         </span>
                         {props.pr.milestone && (
                             <span className="flex items-center gap-1">
