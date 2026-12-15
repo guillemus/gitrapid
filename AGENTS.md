@@ -14,7 +14,7 @@ Tasks live in `mise.toml` (`mise tasks` lists them):
 - Datastar (`public/datastar.js`) for interactivity. Partials live under `/_/` and return HTML that Datastar patches by id.
 - Hono renders a valueless JSX attribute as `="true"`. For Datastar attributes that take a key or a value, write the value form (`data-bind="name"`, not `data-bind:name`).
 - Tailwind v4 via Vite.
-- The GitHub token comes from the user and lives in Postgres (`src/sessions.ts`, schema in `db/schema.sql`). `src/db.ts` opens one postgres.js connection per request.
+- The GitHub token comes from the user and lives in Postgres (`src/sessions.ts`, schema in `db/schema.sql`). `src/db.ts` opens one postgres.js connection per request through Hyperdrive (caching disabled).
 
 # docs
 

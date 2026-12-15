@@ -5,5 +5,7 @@
     "compatibility_date": "2025-10-01",
     // postgres.js needs Node's Buffer and net APIs.
     "compatibility_flags": ["nodejs_compat"],
-    // DATABASE_URL comes from .dev.vars locally and `wrangler secret put DATABASE_URL` in production.
+    // Pools connections to Postgres, with query caching disabled.
+    // Locally it connects straight to DATABASE_URL from .dev.vars (see mise.toml).
+    "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4d230be2eb33474bbc1b1637b2d8be4c" }],
 }

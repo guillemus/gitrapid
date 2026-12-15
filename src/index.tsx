@@ -34,7 +34,7 @@ import { Await, ErrorBox, PageContainer } from './views/ui'
 const app = new Hono<AppEnv>()
 
 app.use(async (c, next) => {
-    const sql = connect(c.env.DATABASE_URL)
+    const sql = connect(c.env.HYPERDRIVE.connectionString)
     c.set('store', pgSessionStore(sql))
     try {
         await next()

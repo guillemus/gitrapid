@@ -4,6 +4,7 @@ bun = "1.4"
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 _.file = ".dev.vars"
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = "{{env.DATABASE_URL}}"
 
 [tasks.deps]
 description = "Install the packages when package.json or bun.lock change"
@@ -11,7 +12,7 @@ sources = ["package.json", "bun.lock"]
 outputs = { auto = true }
 run = "bun install"
 
-# Vite with the Cloudflare plugin runs the Worker locally. It reads DATABASE_URL from .dev.vars.
+# Vite with the Cloudflare plugin runs the Worker locally. Hyperdrive uses DATABASE_URL from .dev.vars.
 [tasks.dev]
 description = "Run the app locally with hot reload"
 depends = ["deps"]
@@ -27,7 +28,7 @@ description = "Build, then run the built Worker locally"
 depends = ["build"]
 run = "vite preview"
 
-# Needs the DATABASE_URL secret (see README.md).
+# Needs the Hyperdrive config in wrangler.jsonc (see README.md).
 [tasks.deploy]
 description = "Build and deploy to Cloudflare"
 depends = ["build"]
