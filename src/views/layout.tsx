@@ -5,6 +5,32 @@ import type { Session } from '../sessions'
 import { Icon, RapidMark, type IconName } from './icons'
 import { Avatar, Await, ErrorRecovery, Keycap, menuItem, MenuLink, ownerAvatar } from './ui'
 
+const themes = [
+    { value: 'system', icon: 'monitor', label: 'System' },
+    { value: 'light', icon: 'sun', label: 'Light' },
+    { value: 'dark', icon: 'moon', label: 'Dark' },
+] as const
+
+const ThemeSwitch = () => (
+    <div class="flex h-[38px] items-center justify-between pr-1 pl-[11px] text-sm leading-5 font-[510] text-secondary-foreground">
+        Theme
+        <div role="radiogroup" aria-label="Theme" class="flex gap-0.5 rounded-[7px] bg-muted p-0.5">
+            {themes.map((theme) => (
+                <button
+                    type="button"
+                    role="radio"
+                    data-theme-choice={theme.value}
+                    aria-label={theme.label}
+                    title={theme.label}
+                    class="flex h-6 w-[30px] items-center justify-center rounded-[5px] text-muted-foreground hover:text-foreground aria-checked:bg-pop aria-checked:text-foreground aria-checked:shadow-tab"
+                >
+                    <Icon name={theme.icon} size={14} />
+                </button>
+            ))}
+        </div>
+    </div>
+)
+
 function AccountMenu({ session }: { session: Session }) {
     return (
         <details class="relative shrink-0" data-menu="true">
@@ -30,6 +56,7 @@ function AccountMenu({ session }: { session: Session }) {
                     <Icon name="keyboard" class="text-muted-foreground" />
                     Keyboard shortcuts
                 </button>
+                <ThemeSwitch />
                 <form method="post" action="/_/logout" class="mt-1.5 border-t border-border pt-1.5">
                     <button class={cx(menuItem, 'text-red!')}>
                         <Icon name="log-out" />

@@ -99,16 +99,14 @@
 
 /* GitHub's labels come in any color. Keep the hue, and set the lightness so the text stays readable. */
 @utility label {
-    --label-text: 0.45;
-    --label-fill: 0.955;
-    color: oklch(from var(--label) var(--label-text) min(c, 0.15) h);
-    background: oklch(from var(--label) var(--label-fill) min(c, 0.035) h);
-
-    @media (prefers-color-scheme: dark) {
-        --label-text: 0.83;
-        --label-fill: 0.35;
-        background: oklch(from var(--label) var(--label-fill) min(c, 0.06) h);
-    }
+    color: light-dark(
+        oklch(from var(--label) 0.45 min(c, 0.15) h),
+        oklch(from var(--label) 0.83 min(c, 0.15) h)
+    );
+    background: light-dark(
+        oklch(from var(--label) 0.955 min(c, 0.035) h),
+        oklch(from var(--label) 0.35 min(c, 0.06) h)
+    );
 }
 
 /* When a page fails, the failed part sends a `.recovery` and everything around it goes away. */
@@ -146,6 +144,14 @@ summary[aria-busy] .chevron {
 
 dialog::backdrop {
     background: rgb(16 31 56 / 0.23);
+}
+
+html[data-theme='light'] {
+    color-scheme: light;
+}
+
+html[data-theme='dark'] {
+    color-scheme: dark;
 }
 
 html[data-side='closed'] .side {

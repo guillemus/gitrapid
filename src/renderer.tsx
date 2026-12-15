@@ -30,9 +30,11 @@ const speculationRules = JSON.stringify({
     ],
 })
 
-// Runs before the first paint, so a closed panel never flashes open.
+// Runs before the first paint, so a closed panel never flashes open and the theme never flips.
 const restorePanels = `{
     const { dataset } = document.documentElement;
+    const theme = localStorage.getItem('theme');
+    if (theme) dataset.theme = theme;
     for (const panel of ['side', 'outline']) {
         if (localStorage.getItem(panel) === 'closed') dataset[panel] = 'closed';
     }

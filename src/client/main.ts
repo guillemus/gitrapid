@@ -27,6 +27,30 @@ function togglePanel(panel: 'side' | 'outline') {
     }
 }
 
+function showTheme() {
+    const theme = root.dataset.theme ?? 'system'
+    for (const button of $$('[data-theme-choice]')) {
+        button.setAttribute('aria-checked', String(button.dataset.themeChoice === theme))
+    }
+}
+
+function setTheme(theme: string) {
+    if (theme === 'system') {
+        delete root.dataset.theme
+        localStorage.removeItem('theme')
+    } else {
+        root.dataset.theme = theme
+        localStorage.setItem('theme', theme)
+    }
+    showTheme()
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', showTheme)
+} else {
+    showTheme()
+}
+
 async function fetchText(url: string) {
     const res = await fetch(url)
     if (!res.ok) {
@@ -113,7 +137,8 @@ document.addEventListener('click', (event) => {
 
     for (const menu of openMenus()) {
         const inside = menu.contains(target)
-        const picked = inside && find('[data-menu] a, [data-menu] button:not([role=tab])')
+        const picked =
+            inside && find('[data-menu] a, [data-menu] button:not([role=tab], [role=radio])')
         if (!inside || (picked && !picked.closest('summary'))) {
             menu.open = false
         }
@@ -131,6 +156,10 @@ document.addEventListener('click', (event) => {
     if (copyButton) {
         event.preventDefault()
         void copy(copyButton)
+    }
+    const themeChoice = find('[data-theme-choice]')?.dataset.themeChoice
+    if (themeChoice) {
+        setTheme(themeChoice)
     }
     if (find('[data-toggle-side]')) {
         togglePanel('side')
