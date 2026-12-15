@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
     {
-        ignores: ['**/*', '!src/**'],
+        ignores: ['**/*', '!src/**', 'src/**/*.test.ts'],
     },
     ...tseslint.configs.strictTypeChecked,
     {

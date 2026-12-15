@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { computeInlineHighlights, type DiffLine } from './diff'
 
 describe('computeInlineHighlights', () => {
@@ -65,7 +65,12 @@ describe('computeInlineHighlights', () => {
 
     it('leaves context lines unchanged', () => {
         const lines: DiffLine[] = [
-            { type: 'context', content: 'some context line', oldLineNumber: 1, newLineNumber: 1 },
+            {
+                type: 'context',
+                content: 'some context line',
+                oldLineNumber: 1,
+                newLineNumber: 1,
+            },
         ]
 
         const result = computeInlineHighlights(lines)
@@ -88,7 +93,12 @@ describe('computeInlineHighlights', () => {
     it('handles remove-only line (no following add)', () => {
         const lines: DiffLine[] = [
             { type: 'remove', content: 'deleted line', oldLineNumber: 1 },
-            { type: 'context', content: 'next context line', oldLineNumber: 2, newLineNumber: 1 },
+            {
+                type: 'context',
+                content: 'next context line',
+                oldLineNumber: 2,
+                newLineNumber: 1,
+            },
         ]
 
         const result = computeInlineHighlights(lines)
@@ -100,7 +110,12 @@ describe('computeInlineHighlights', () => {
 
     it('handles add-only line (no preceding remove)', () => {
         const lines: DiffLine[] = [
-            { type: 'context', content: 'previous context', oldLineNumber: 1, newLineNumber: 1 },
+            {
+                type: 'context',
+                content: 'previous context',
+                oldLineNumber: 1,
+                newLineNumber: 1,
+            },
             { type: 'add', content: 'new added line', newLineNumber: 2 },
         ]
 

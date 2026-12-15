@@ -1,0 +1,9 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "gitrapid",
+    "main": "./src/index.tsx",
+    "compatibility_date": "2025-10-01",
+    // postgres.js needs Node's Buffer and net APIs.
+    "compatibility_flags": ["nodejs_compat"],
+    // DATABASE_URL comes from .dev.vars locally and `wrangler secret put DATABASE_URL` in production.
+}

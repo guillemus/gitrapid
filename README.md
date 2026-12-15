@@ -1,8 +1,28 @@
 A faster GitHub UI. **Very alpha, heavy development.**
 
-Currently working on: Pull Requests view
+Runs on Cloudflare Workers: Hono renders HTML on the server and [Datastar](https://data-star.dev) handles the small interactive parts (file tree, branch switcher, loading more comments).
 
-Planned: Issues page, monetization, easy self-hosting.
+## Run locally
+
+```sh
+echo 'DATABASE_URL=postgres://...' > .dev.vars
+mise migrate
+mise dev
+```
+
+[mise](https://mise.jdx.dev) installs bun and the packages first. `mise tasks` lists the other commands.
+
+Open the app and paste a GitHub personal access token. The page links to GitHub's token form with read-only permissions already checked.
+
+Tokens are stored in Postgres, in the `sessions` table (`db/schema.sql`). `mise migrate` applies the schema to `DATABASE_URL`.
+
+## Deploy
+
+```sh
+DATABASE_URL=postgres://... mise migrate
+bunx wrangler secret put DATABASE_URL
+mise deploy
+```
 
 ## License
 

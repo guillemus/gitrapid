@@ -28,9 +28,17 @@ export function parseDiff(patch: string): DiffLine[] {
             }
             result.push({ type: 'header', content: line })
         } else if (line.startsWith('+')) {
-            result.push({ type: 'add', content: line.slice(1), newLineNumber: newLine++ })
+            result.push({
+                type: 'add',
+                content: line.slice(1),
+                newLineNumber: newLine++,
+            })
         } else if (line.startsWith('-')) {
-            result.push({ type: 'remove', content: line.slice(1), oldLineNumber: oldLine++ })
+            result.push({
+                type: 'remove',
+                content: line.slice(1),
+                oldLineNumber: oldLine++,
+            })
         } else if (line.startsWith(' ')) {
             result.push({
                 type: 'context',

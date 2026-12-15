@@ -1,0 +1,58 @@
+[tools]
+bun = "1.4"
+
+[env]
+_.path = ["{{config_root}}/node_modules/.bin"]
+_.file = ".dev.vars"
+
+[tasks.deps]
+description = "Install the packages when package.json or bun.lock change"
+sources = ["package.json", "bun.lock"]
+outputs = { auto = true }
+run = "bun install"
+
+# Vite with the Cloudflare plugin runs the Worker locally. It reads DATABASE_URL from .dev.vars.
+[tasks.dev]
+description = "Run the app locally with hot reload"
+depends = ["deps"]
+run = "vite"
+
+[tasks.build]
+description = "Build the Worker and the assets into dist/"
+depends = ["deps"]
+run = "vite build"
+
+[tasks.preview]
+description = "Build, then run the built Worker locally"
+depends = ["build"]
+run = "vite preview"
+
+# Needs the DATABASE_URL secret (see README.md).
+[tasks.deploy]
+description = "Build and deploy to Cloudflare"
+depends = ["build"]
+run = "wrangler deploy"
+
+[tasks.ts]
+description = "Type-check"
+depends = ["deps"]
+run = "tsgo"
+
+[tasks.lint]
+description = "Lint"
+depends = ["deps"]
+run = "eslint"
+
+[tasks.test]
+description = "Run the tests"
+depends = ["deps"]
+run = "bun test src"
+
+[tasks.format]
+description = "Format the sources"
+depends = ["deps"]
+run = "prettier --log-level warn --write ./src --plugin prettier-plugin-organize-imports"
+
+[tasks.migrate]
+description = "Apply db/schema.sql to DATABASE_URL"
+run = "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f db/schema.sql"
