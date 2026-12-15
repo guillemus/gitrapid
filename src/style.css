@@ -1,29 +1,49 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 
 @theme {
-    --font-sans:
-        -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+    --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, monospace;
 
-    --color-background: #0d1117;
-    --color-foreground: #e6edf3;
-    --color-card: #161b22;
-    --color-muted: #161b22;
-    --color-muted-foreground: #8b949e;
-    --color-secondary: #21262d;
-    --color-accent: #21262d;
-    --color-border: #30363d;
-    --color-link: #4493f8;
-    --color-open: #238636;
-    --color-merged: #8957e5;
-    --color-closed: #da3633;
+    --color-background: light-dark(#ffffff, #1e1e1e);
+    --color-foreground: light-dark(#202020, #f2f2f2);
+    --color-secondary-foreground: light-dark(#454545, #d6d6d6);
+    --color-muted-foreground: light-dark(#646464, #bababa);
+    --color-faint: light-dark(#808080, #9c9c9c);
+    --color-sidebar: light-dark(#f7f7f7, #161616);
+    --color-pop: light-dark(#ffffff, #272727);
+    --color-muted: light-dark(#eaeaea, #2c2c2c);
+    --color-selected-row: light-dark(#dadada, #454545);
+    --color-border: light-dark(#e3e3e3, #383838);
+    --color-line: light-dark(#d3d3d3, #525252);
+    --color-primary: light-dark(#2654da, #8eb4ff);
+    --color-primary-foreground: light-dark(#ffffff, #132036);
+    --color-accent: light-dark(#e4ecff, #253e69);
+    --color-green: light-dark(#087754, #65dcac);
+    --color-added: light-dark(#e3f8ee, #15382f);
+    --color-red: light-dark(#bc4051, #ff90a3);
+    --color-removed: light-dark(#fdebed, #452832);
+    --color-purple: light-dark(#7951c5, #c2abff);
+    --color-violet: light-dark(#f1ecfd, #392e54);
+    --color-teal: light-dark(#007388, #69d3df);
+    --color-ice: light-dark(#ddf5fa, #183f4a);
+    --color-amber: light-dark(#a05d11, #fbc682);
+    --color-honey: light-dark(#fff1d6, #493721);
+    --color-folder: light-dark(#7892b8, #86a8d8);
+    --color-sky: #99c7ff;
+
+    --shadow-tab: 0 1px 3px rgb(0 0 0 / 0.1);
+    --shadow-pop: 0 12px 36px rgb(27 45 77 / 0.16);
+
+    --breakpoint-md: 56rem;
 }
 
 @layer base {
     html {
-        color-scheme: dark;
-        scrollbar-gutter: stable;
-        scrollbar-color: #30363d #0d1117;
+        color-scheme: light dark;
+        scroll-padding-top: 8rem;
+        scrollbar-color: var(--color-line) transparent;
     }
 
     *,
@@ -44,10 +64,65 @@
     summary::-webkit-details-marker {
         display: none;
     }
+
+    :focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 1px;
+    }
+
+    input::placeholder {
+        color: var(--color-muted-foreground);
+        opacity: 1;
+    }
+
+    input[type='search']::-webkit-search-cancel-button {
+        display: none;
+    }
+}
+
+@utility icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-inline: -6px;
+    border-radius: 6px;
+    color: var(--color-muted-foreground);
+
+    &:hover {
+        color: var(--color-foreground);
+        background: var(--color-muted);
+    }
+}
+
+/* GitHub's labels come in any color. Keep the hue, and set the lightness so the text stays readable. */
+@utility label {
+    --label-text: 0.45;
+    --label-fill: 0.955;
+    color: oklch(from var(--label) var(--label-text) min(c, 0.15) h);
+    background: oklch(from var(--label) var(--label-fill) min(c, 0.035) h);
+
+    @media (prefers-color-scheme: dark) {
+        --label-text: 0.83;
+        --label-fill: 0.35;
+        background: oklch(from var(--label) var(--label-fill) min(c, 0.06) h);
+    }
+}
+
+/* When a page fails, the failed part sends a `.recovery` and everything around it goes away. */
+:has(> .recovery) > :not(.recovery) {
+    display: none;
 }
 
 details[open] > summary .chevron {
     rotate: 90deg;
+}
+
+details[open] > summary .when-closed,
+details:not([open]) > summary .when-open {
+    display: none;
 }
 
 summary[aria-busy] .chevron {
@@ -60,8 +135,188 @@ summary[aria-busy] .chevron {
     }
 }
 
+/* Menus that load when they open. */
+.loads:empty::before {
+    content: 'Loading…';
+    display: block;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--color-muted-foreground);
+}
+
+dialog::backdrop {
+    background: rgb(16 31 56 / 0.23);
+}
+
+html[data-side='closed'] .side {
+    display: none;
+}
+
+html[data-outline='closed'] .outline-pane {
+    display: none;
+}
+
+html[data-outline='closed'] .outline-toggle {
+    color: var(--color-muted-foreground);
+}
+
+/* The row J and K move. */
+.cursor-row {
+    border-left: 3px solid transparent;
+
+    &:hover {
+        background: var(--color-sidebar);
+    }
+
+    &[data-cursor] {
+        border-left-color: var(--color-primary);
+        background: var(--color-accent);
+
+        .cursor-title {
+            color: var(--color-primary);
+            font-weight: 580;
+        }
+    }
+}
+
+@media (width < 64rem) {
+    .cursor-row.queue-row[data-cursor] {
+        border-left-color: transparent;
+        background: var(--color-selected-row);
+
+        .cursor-title {
+            color: inherit;
+        }
+    }
+}
+
+.tk-k {
+    color: var(--color-purple);
+}
+.tk-s {
+    color: var(--color-green);
+}
+.tk-t {
+    color: var(--color-teal);
+}
+.tk-f {
+    color: var(--color-amber);
+}
+.tk-n {
+    color: var(--color-primary);
+}
+.tk-c {
+    color: var(--color-muted-foreground);
+}
+
+.source-line {
+    display: grid;
+    grid-template-columns: 53px 1fr;
+    column-gap: 22px;
+    min-height: 22px;
+    border-left: 3px solid transparent;
+    line-height: 22px;
+    scroll-margin-top: 10rem;
+
+    &[data-selected] {
+        border-left-color: var(--color-primary);
+        background: var(--color-accent);
+    }
+    & > a {
+        font-size: 12px;
+        text-align: right;
+        color: var(--color-faint);
+        user-select: none;
+    }
+    & > a:hover {
+        color: var(--color-foreground);
+    }
+    & > code {
+        padding-right: 24px;
+        white-space: pre;
+    }
+
+    @media (width < 56rem) {
+        grid-template-columns: 30px 1fr;
+        column-gap: 14px;
+
+        & > a {
+            font-size: 11px;
+        }
+        & > code {
+            padding-right: 12px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+    }
+}
+
+.patch-line {
+    display: flex;
+    min-height: 24px;
+    gap: 12px;
+    line-height: 24px;
+
+    &[data-type='add'] {
+        background: var(--color-added);
+        --num: var(--color-green);
+    }
+    &[data-type='remove'] {
+        background: var(--color-removed);
+        --num: var(--color-red);
+    }
+    &[data-type='none'] {
+        background: var(--color-muted);
+    }
+
+    & .num {
+        width: 35px;
+        flex-shrink: 0;
+        font-size: 12px;
+        text-align: right;
+        color: var(--num, var(--color-muted-foreground));
+        user-select: none;
+    }
+    & .sign {
+        width: 10px;
+        flex-shrink: 0;
+        font-weight: 600;
+        color: var(--num, var(--color-muted-foreground));
+        user-select: none;
+    }
+    & mark {
+        border-radius: 3px;
+        color: inherit;
+        background: color-mix(in oklab, var(--num) 24%, transparent);
+    }
+}
+
+.patches[data-wrap] .patch-line > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.patch:not([data-threads]) .thread-row {
+    display: none;
+}
+
+@media (width < 56rem) {
+    .patch:not([data-active]) {
+        display: none;
+    }
+
+    /* There is only room for one line number: the old one on removed lines, the new one elsewhere. */
+    .patch-line[data-type='remove'] .num-new,
+    .patch-line:not([data-type='remove']) .num-old {
+        display: none;
+    }
+}
+
 .markdown {
-    line-height: 1.6;
+    font-size: 15px;
+    font-weight: 430;
+    line-height: 24px;
+    color: var(--color-secondary-foreground);
     overflow-wrap: anywhere;
 
     & > :first-child {
@@ -70,90 +325,205 @@ summary[aria-busy] .chevron {
     & > :last-child {
         margin-bottom: 0;
     }
-    & :is(p, ul, ol, blockquote, pre, table) {
-        margin-block: 0.75rem;
+    & :is(p, ul, ol, blockquote, pre, table, details) {
+        margin-block: 12px;
     }
     & :is(h1, h2, h3, h4, h5, h6) {
-        margin-top: 1.5rem;
-        margin-bottom: 0.75rem;
-        font-weight: 600;
-        line-height: 1.25;
+        margin-top: 20px;
+        margin-bottom: 8px;
+        color: var(--color-foreground);
+        font-weight: 620;
+        line-height: 1.4;
     }
-    & h1 {
-        font-size: 1.75em;
-        padding-bottom: 0.3em;
-        border-bottom: 1px solid var(--color-border);
+    & .markdown-heading > * {
+        margin-block: 0;
+    }
+    & .markdown-heading {
+        margin-top: 20px;
+        margin-bottom: 8px;
+    }
+    & :is(h1) {
+        font-size: 20px;
     }
     & h2 {
-        font-size: 1.4em;
-        padding-bottom: 0.3em;
-        border-bottom: 1px solid var(--color-border);
+        font-size: 17px;
     }
     & h3 {
-        font-size: 1.2em;
+        font-size: 15px;
+    }
+    & a.anchor {
+        display: block;
+        height: 0;
+        overflow: hidden;
     }
     & ul {
         list-style: disc;
-        padding-left: 1.5rem;
+        padding-left: 24px;
     }
     & ol {
         list-style: decimal;
-        padding-left: 1.5rem;
+        padding-left: 24px;
     }
     & li + li {
-        margin-top: 0.25rem;
+        margin-top: 4px;
+    }
+    & .contains-task-list {
+        list-style: none;
+        padding-left: 2px;
+    }
+    & .contains-task-list .contains-task-list {
+        padding-left: 24px;
+    }
+    & .task-list-item-checkbox {
+        appearance: none;
+        display: inline-grid;
+        place-content: center;
+        width: 14px;
+        height: 14px;
+        margin-right: 11px;
+        vertical-align: -2px;
+        border: 1.5px solid var(--color-muted-foreground);
+        border-radius: 3px;
+
+        &:checked {
+            border-color: var(--color-green);
+        }
+        &:checked::before {
+            content: '';
+            width: 7px;
+            height: 4px;
+            margin-top: -2px;
+            rotate: -45deg;
+            border: solid var(--color-green);
+            border-width: 0 0 1.5px 1.5px;
+        }
     }
     & a {
-        color: var(--color-link);
+        color: var(--color-primary);
+        font-weight: 500;
     }
     & a:hover {
         text-decoration: underline;
     }
+    & :is(strong, th) {
+        color: var(--color-foreground);
+        font-weight: 620;
+    }
     & blockquote {
-        border-left: 4px solid var(--color-border);
-        padding-left: 1rem;
+        border-left: 3px solid var(--color-line);
+        padding-left: 16px;
         color: var(--color-muted-foreground);
     }
-    & code {
+    & :is(code, kbd, tt) {
         font-family: var(--font-mono);
-        font-size: 85%;
-        padding: 0.15em 0.35em;
-        border-radius: 6px;
-        background: rgb(110 118 129 / 0.4);
+        font-size: 13px;
+        padding: 2px 5px;
+        border-radius: 4px;
+        background: var(--color-muted);
+        color: var(--color-foreground);
     }
     & pre {
         overflow-x: auto;
-        padding: 1rem;
-        border-radius: 6px;
-        background: var(--color-card);
+        padding: 13px 16px;
         border: 1px solid var(--color-border);
+        border-radius: 7px;
+        background: var(--color-sidebar);
+        color: var(--color-foreground);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        line-height: 23px;
+        overflow-wrap: normal;
     }
     & pre code {
         padding: 0;
         background: none;
-        font-size: 85%;
     }
     & table {
         display: block;
+        width: max-content;
+        max-width: 100%;
         overflow-x: auto;
         border-collapse: collapse;
+        font-size: 14px;
     }
     & :is(th, td) {
         border: 1px solid var(--color-border);
-        padding: 0.375rem 0.75rem;
+        padding: 6px 12px;
     }
-    & th {
-        font-weight: 600;
-    }
-    & img {
+    & :is(img, video) {
         display: inline;
         max-width: 100%;
+        height: auto;
+        border-radius: 6px;
     }
     & hr {
-        margin-block: 1.5rem;
-        border-top: 2px solid var(--color-border);
+        margin-block: 24px;
+        border-top: 1px solid var(--color-border);
     }
-    & input[type='checkbox'] {
-        margin-right: 0.375rem;
+    & summary {
+        display: list-item;
+        list-style: disclosure-closed inside;
+    }
+    & details[open] > summary {
+        list-style-type: disclosure-open;
+    }
+
+    & :is(.pl-k, .pl-ent) {
+        color: var(--color-purple);
+    }
+    & :is(.pl-s, .pl-pds, .pl-sr) {
+        color: var(--color-green);
+    }
+    & :is(.pl-c) {
+        color: var(--color-muted-foreground);
+    }
+    & :is(.pl-en) {
+        color: var(--color-amber);
+    }
+    & :is(.pl-c1) {
+        color: var(--color-primary);
+    }
+    & :is(.pl-v, .pl-smi) {
+        color: var(--color-teal);
+    }
+    & .pl-mi1 {
+        color: var(--color-green);
+        background: var(--color-added);
+    }
+    & .pl-md {
+        color: var(--color-red);
+        background: var(--color-removed);
+    }
+}
+
+.markdown.document {
+    font-size: 16px;
+    font-weight: 420;
+    line-height: 26px;
+
+    & :is(p, ul, ol, blockquote, pre, table, details) {
+        margin-block: 16px;
+    }
+    & h1 {
+        font-size: 28px;
+        font-weight: 670;
+        letter-spacing: -0.03em;
+    }
+    & h2 {
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+    }
+    & h3 {
+        font-size: 18px;
+        letter-spacing: -0.015em;
+    }
+    & .markdown-heading {
+        margin-top: 26px;
+        margin-bottom: 12px;
+    }
+    & > article > :first-child,
+    & > * > article > :first-child {
+        margin-top: 0;
     }
 }

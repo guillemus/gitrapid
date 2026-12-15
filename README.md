@@ -1,6 +1,6 @@
 A faster GitHub UI. **Very alpha, heavy development.**
 
-Runs on Cloudflare Workers: Hono renders HTML on the server and [Datastar](https://data-star.dev) handles the small interactive parts (file tree, branch switcher, loading more comments).
+Runs on Cloudflare Workers: Hono renders HTML on the server and [Datastar](https://data-star.dev) handles the small interactive parts (file tree, branch switcher, loading more comments). Press `?` in the app for the keyboard shortcuts.
 
 ## Run locally
 

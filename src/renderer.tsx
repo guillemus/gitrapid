@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import { jsxRenderer } from 'hono/jsx-renderer'
-import { Link, ViteClient } from 'vite-ssr-components/hono'
+import { Link, Script, ViteClient } from 'vite-ssr-components/hono'
 import { SlotContext, toHtml } from './views/ui'
 
 declare module 'hono' {
@@ -30,6 +30,15 @@ const speculationRules = JSON.stringify({
     ],
 })
 
+// Runs before the first paint, so a closed panel never flashes open.
+const restorePanels = `{
+    const { dataset } = document.documentElement;
+    for (const panel of ['side', 'outline']) {
+        if (localStorage.getItem(panel) === 'closed') dataset[panel] = 'closed';
+    }
+    dataset.url = location.pathname + location.search;
+}`
+
 function Document({ children, title }: { children?: Child; title?: string }) {
     return (
         <html lang="en">
@@ -40,16 +49,16 @@ function Document({ children, title }: { children?: Child; title?: string }) {
                 <link rel="icon" href="/favicon.png" type="image/png" />
                 <ViteClient />
                 <Link href="/src/style.css" rel="stylesheet" />
-                <script type="module" src="/datastar.js" />
+                <script dangerouslySetInnerHTML={{ __html: restorePanels }} />
+                {/* `async` runs these while the page is still streaming in. */}
+                <script type="module" src="/datastar.js" async />
+                <Script src="/src/client/main.ts" async />
                 <script
                     type="speculationrules"
                     dangerouslySetInnerHTML={{ __html: speculationRules }}
                 />
             </head>
-            <body
-                class="min-h-screen bg-background font-sans text-sm text-foreground antialiased"
-                data-on:popstate__window="location.reload()"
-            >
+            <body class="min-h-dvh bg-background font-sans text-sm text-foreground antialiased">
                 {children}
             </body>
         </html>

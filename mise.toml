@@ -37,7 +37,7 @@ run = "wrangler deploy"
 [tasks.ts]
 description = "Type-check"
 depends = ["deps"]
-run = "tsgo"
+run = ["tsgo", "tsgo -p src/client"]
 
 [tasks.lint]
 description = "Lint"

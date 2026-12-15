@@ -10,26 +10,47 @@ import {
     type Contents,
     type FileContent,
     type GitHub,
+    type Kind,
 } from './github'
+import { isMarkdown } from './lib/file-kind'
 import { renderer, streamPage } from './renderer'
 import { clearSessionId, getSessionId, pgSessionStore, setSessionId } from './sessions'
 import {
     codeHref,
     CodePage,
+    DirectoryCommits,
+    FileError,
+    FileInfo,
     FileViewer,
     parentDirs,
+    RefList,
     TreePartial,
     type CodeParams,
     type FileView,
     type Listings,
 } from './views/code'
-import { Conversation, DetailLayout, type Detail, type TimelineComment } from './views/conversation'
-import { DiffViewer } from './views/diff'
-import { ListPage } from './views/lists'
-import { RepoLayout } from './views/repo-layout'
+import {
+    CommitOptions,
+    DiffError,
+    DiffPage,
+    ExpandedLines,
+    type DiffParams,
+    type ExpandParams,
+} from './views/diff'
+import { HomeLayout, RepoLayout } from './views/layout'
+import {
+    FilterOptions,
+    isSort,
+    listBase,
+    ListPage,
+    listTitle,
+    threadHref,
+    type ListParams,
+} from './views/lists'
 import { DashboardPage, OwnerPage } from './views/repos'
+import { moreId, Queue, ThreadPage, TimelineItems, type ThreadParams } from './views/thread'
 import { TokenPage } from './views/token'
-import { Await, ErrorBox, PageContainer } from './views/ui'
+import { Button, ErrorRecovery, Recovery } from './views/ui'
 
 const app = new Hono<AppEnv>()
 
@@ -67,7 +88,7 @@ app.post('/_/token', async (c) => {
     } catch (error) {
         const message =
             error instanceof GitHubError && error.status === 401
-                ? 'GitHub rejected that token.'
+                ? 'GitHub rejected this token. Check its expiration or create a new one.'
                 : `Could not check the token: ${String(error)}`
         c.status(400)
         return c.render(<TokenPage next={next} error={message} />, {
@@ -109,106 +130,135 @@ app.use(async (c, next) => {
     await next()
 })
 
-const pageParam = (c: Context) => Math.max(1, Number(c.req.query('page')) || 1)
-
-const stateParam = (c: Context) => (c.req.query('state') === 'closed' ? 'closed' : 'open')
-
-function entriesOf(contents: Contents) {
-    return contents.kind === 'dir' ? contents.entries : []
+// These end up in URLs and in GitHub queries, so only let real names through.
+function repoParams(c: Context<AppEnv>) {
+    const owner = c.req.param('owner') ?? ''
+    const repo = c.req.param('repo') ?? ''
+    if (!/^[\w-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) {
+        throw new GitHubError(404, 'Repository not found')
+    }
+    return { owner, repo }
 }
 
-function fileView(p: CodeParams, file: FileContent): FileView {
-    const tooLarge = !file.content && file.encoding === 'none'
+const kindParam = (c: Context): Kind => (c.req.param('kind') === 'pull' ? 'pull' : 'issue')
+const pageParam = (c: Context) => Math.max(1, Number(c.req.query('page')) || 1)
+const stateParam = (c: Context) => (c.req.query('state') === 'closed' ? 'closed' : 'open')
+
+function codeParams(c: Context<AppEnv>): CodeParams {
     return {
-        kind: 'file',
-        path: file.path,
-        tooLarge,
-        text: file.content ? decodeBase64(file.content) : tooLarge ? null : '',
-        githubUrl: `https://github.com/${p.owner}/${p.repo}/blob/${p.ref ?? 'HEAD'}/${file.path}`,
+        ...repoParams(c),
+        ref: c.req.query('ref') || undefined,
+        path: c.req.query('path')?.replace(/^\/+|\/+$/g, '') || undefined,
+        view: c.req.query('view') === 'source' ? 'source' : undefined,
     }
+}
+
+function listParams(c: Context<AppEnv>, kind: Kind): ListParams {
+    const sort = c.req.query('sort')
+    return {
+        ...repoParams(c),
+        kind,
+        state: stateParam(c),
+        page: pageParam(c),
+        sort: isSort(sort) ? sort : 'updated',
+        q: c.req.query('q')?.trim() ?? '',
+    }
+}
+
+const threadParams = (c: Context<AppEnv>, kind: Kind): ThreadParams => ({
+    ...repoParams(c),
+    kind,
+    number: Number(c.req.param('number')),
+})
+
+function diffParams(c: Context<AppEnv>): DiffParams {
+    const commit = c.req.query('commit') ?? ''
+    return {
+        ...threadParams(c, 'pull'),
+        split: c.req.query('view') === 'split',
+        commit: /^[0-9a-f]{7,40}$/.test(commit) ? commit : undefined,
+    }
+}
+
+const entriesOf = (contents: Contents) => (contents.kind === 'dir' ? contents.entries : [])
+
+function textView(file: FileContent): FileView {
+    const { path, size } = file
+    if (!file.content) {
+        return file.encoding === 'none'
+            ? { kind: 'large', path }
+            : { kind: 'text', path, size, text: '' }
+    }
+    const text = decodeBase64(file.content)
+    return text === null ? { kind: 'binary', path } : { kind: 'text', path, size, text }
 }
 
 // The selected path, or the README when nothing is selected.
 async function loadFileView(gh: GitHub, p: CodeParams): Promise<FileView> {
-    if (!p.path) {
-        const readme = await gh.readme(p.owner, p.repo, p.ref)
-        return readme ? fileView(p, readme) : { kind: 'none' }
+    const { owner, repo, ref, path } = p
+    if (!path) {
+        const [readme, html] = await Promise.all([
+            gh.readme(owner, repo, ref),
+            p.view === 'source'
+                ? null
+                : gh.contentsHtml(owner, repo, undefined, ref).catch(() => null),
+        ])
+        if (!readme) {
+            return { kind: 'none' }
+        }
+        return html !== null && isMarkdown(readme.path)
+            ? { kind: 'markdown', path: readme.path, html }
+            : textView(readme)
     }
-    const contents = await gh.contents(p.owner, p.repo, p.path, p.ref)
+    if (isMarkdown(path) && p.view !== 'source') {
+        return { kind: 'markdown', path, html: await gh.contentsHtml(owner, repo, path, ref) }
+    }
+    const contents = await gh.contents(owner, repo, path, ref)
     return contents.kind === 'dir'
-        ? { kind: 'dir', path: p.path, entries: contents.entries }
-        : fileView(p, contents.file)
+        ? { kind: 'dir', path, entries: contents.entries }
+        : textView(contents.file)
 }
 
-function codeParams(c: Context<AppEnv>): CodeParams {
-    return {
-        owner: c.req.param('owner') ?? '',
-        repo: c.req.param('repo') ?? '',
-        ref: c.req.query('ref') || undefined,
-        path: c.req.query('path')?.replace(/^\/+|\/+$/g, '') || undefined,
-    }
+// Data for the client script's palettes.
+
+app.get('/_/repos', async (c) => {
+    const q = c.req.query('q')
+    const repos = q ? await c.var.gh.searchRepos(q) : await c.var.gh.myRepos(100)
+    c.header('Cache-Control', 'private, max-age=60')
+    return c.json(repos.map((repo) => ({ name: repo.full_name, avatar: repo.owner.avatar_url })))
+})
+
+app.get('/_/paths/:owner/:repo', async (c) => {
+    const p = codeParams(c)
+    c.header('Cache-Control', 'private, max-age=60')
+    return c.json(await c.var.gh.paths(p.owner, p.repo, p.ref))
+})
+
+const imageTypes: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    svg: 'image/svg+xml',
 }
 
-const COMMENT_PAGES = 10
-
-// Fetches the first page alongside `total`, then the rest in parallel.
-async function allPages<T>(
-    total: Promise<number>,
-    fetch: (page: number) => Promise<T[]>,
-): Promise<{ items: T[]; truncated: boolean }> {
-    const [first, count] = await Promise.all([fetch(1), total])
-    const pages = Math.ceil(count / 100)
-    const rest = await Promise.all(
-        Array.from({ length: Math.min(pages, COMMENT_PAGES) - 1 }, (_, i) => fetch(i + 2)),
-    )
-    return { items: [first, ...rest].flat(), truncated: pages > COMMENT_PAGES }
-}
-
-async function loadComments(
-    gh: GitHub,
-    owner: string,
-    repo: string,
-    number: number,
-    detail: Promise<Detail>,
-) {
-    const [issueComments, reviewComments] = await Promise.all([
-        allPages(
-            detail.then((d) => d.data.comments ?? 0),
-            (page) => gh.issueComments(owner, repo, number, page),
-        ),
-        allPages(
-            detail.then((d) => (d.kind === 'pull' ? (d.data.review_comments ?? 0) : 0)),
-            (page) =>
-                detail.then((d) =>
-                    d.kind === 'pull' ? gh.reviewComments(owner, repo, number, page) : [],
-                ),
-        ),
-    ])
-
-    const comments: TimelineComment[] = [
-        ...issueComments.items.map((c) => ({
-            kind: 'issue' as const,
-            id: c.id,
-            body: c.body ?? '',
-            created_at: c.created_at,
-            user: c.user,
-        })),
-        ...reviewComments.items.map((c) => ({
-            kind: 'review' as const,
-            id: c.id,
-            body: c.body ?? '',
-            created_at: c.created_at,
-            user: c.user,
-            path: c.path,
-            line: c.line,
-            diff_hunk: c.diff_hunk,
-        })),
-    ].sort((a, b) => a.created_at.localeCompare(b.created_at))
-
-    return { comments, truncated: issueComments.truncated || reviewComments.truncated }
-}
-
-// Datastar partials. They answer 200 even on errors, because Datastar ignores other statuses.
+// The file comes from anyone's repository, so the headers keep it from running as a page of ours.
+app.get('/_/raw/:owner/:repo', async (c) => {
+    const p = codeParams(c)
+    const path = p.path ?? ''
+    const res = await c.var.gh.rawContents(p.owner, p.repo, path, p.ref)
+    const type = imageTypes[path.slice(path.lastIndexOf('.') + 1).toLowerCase()]
+    return new Response(res.body, {
+        headers: {
+            'Content-Type': type ?? 'text/plain; charset=utf-8',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=60',
+        },
+    })
+})
 
 app.get('/_/go', (c) => {
     const input = (c.req.query('repo') ?? '')
@@ -218,33 +268,184 @@ app.get('/_/go', (c) => {
     if (!owner) {
         return c.redirect('/')
     }
-    return c.redirect(repo ? `/${owner}/${repo}` : `/${owner}`)
+    const target = [owner, repo?.replace(/\.git$/, '')].filter((part) => part !== undefined)
+    return c.redirect(`/${target.map(encodeURIComponent).join('/')}`)
 })
+
+// Datastar partials. They answer 200 even on errors, because Datastar ignores other statuses.
+
+const Failed = (props: { id?: string; class?: string }) => (
+    <p id={props.id} class={`px-3 py-2 text-[13px] text-red ${props.class ?? ''}`}>
+        Could not load this. Reload the page to try again.
+    </p>
+)
 
 app.get('/_/tree/:owner/:repo', async (c) => {
     const p = codeParams(c)
     const dir = p.path ?? ''
-    const depth = Number(c.req.query('depth')) || 0
+    const props = {
+        p,
+        dir,
+        depth: Number(c.req.query('depth')) || 0,
+        selected: c.req.query('selected') === '1',
+    }
     try {
         const contents = await c.var.gh.contents(p.owner, p.repo, dir, p.ref)
-        return await c.html(
-            <TreePartial p={p} dir={dir} depth={depth} entries={entriesOf(contents)} />,
-        )
+        return await c.html(<TreePartial {...props} entries={entriesOf(contents)} />)
     } catch (error) {
-        return c.html(<TreePartial p={p} dir={dir} depth={depth} entries={[]} error={error} />)
+        return c.html(<TreePartial {...props} entries={[]} error={error} />)
     }
 })
 
 app.get('/_/file/:owner/:repo', async (c) => {
     const p = codeParams(c)
     try {
-        return await c.html(<FileViewer view={await loadFileView(c.var.gh, p)} />)
+        return await c.html(<FileViewer p={p} view={await loadFileView(c.var.gh, p)} />)
     } catch (error) {
+        return c.html(<FileError p={p} error={error} />)
+    }
+})
+
+app.get('/_/refs/:owner/:repo', async (c) => {
+    const p = codeParams(c)
+    const id = c.req.query('id') === 'mobile' ? 'mobile' : 'side'
+    const kind = c.req.query('kind') === 'tags' ? 'tags' : 'branches'
+    const q = c.req.query('q') ?? ''
+    try {
+        const { refs, defaultBranch } = await c.var.gh.refs(p.owner, p.repo, kind, q)
+        return await c.html(
+            <RefList
+                p={p}
+                id={id}
+                kind={kind}
+                refs={refs}
+                current={c.req.query('current') ?? ''}
+                defaultBranch={defaultBranch}
+            />,
+        )
+    } catch {
         return c.html(
-            <div id="file-viewer" class="min-w-0 flex-1 p-6">
-                <ErrorBox error={error} />
+            <p id={`refs-${id}-${kind}`} class="py-2.5 text-center text-[13px] text-red">
+                Could not load the {kind}
+            </p>,
+        )
+    }
+})
+
+const MAX_DIRECTORY_COMMITS = 100
+
+app.get('/_/commits/:owner/:repo', async (c) => {
+    const p = codeParams(c)
+    const path = p.path ?? ''
+    const gh = c.var.gh
+    const [latest, commits] = await Promise.all([
+        gh.lastCommits(p.owner, p.repo, p.ref, [path]).catch(() => null),
+        gh
+            .contents(p.owner, p.repo, path, p.ref)
+            .then((contents) =>
+                gh.lastCommits(
+                    p.owner,
+                    p.repo,
+                    p.ref,
+                    entriesOf(contents)
+                        .map((entry) => entry.path)
+                        .slice(0, MAX_DIRECTORY_COMMITS),
+                ),
+            )
+            .catch(() => null),
+    ])
+    return c.html(
+        <DirectoryCommits
+            p={p}
+            path={path}
+            latest={latest?.get(path)}
+            commits={commits ?? new Map()}
+        />,
+    )
+})
+
+app.get('/_/info/:owner/:repo', async (c) => {
+    const p = codeParams(c)
+    const path = p.path ?? ''
+    const [references, commits] = await Promise.all([
+        // Code search allows few requests per minute. Without it the group just isn't there.
+        c.var.gh.referencedBy(p.owner, p.repo, path).catch(() => []),
+        c.var.gh.lastCommits(p.owner, p.repo, p.ref, [path]).catch(() => null),
+    ])
+    return c.html(<FileInfo p={p} references={references} commit={commits?.get(path)} />)
+})
+
+app.get('/_/filters/:owner/:repo/:kind', async (c) => {
+    const p = listParams(c, kindParam(c))
+    const gh = c.var.gh
+    // The list page has two of these menus, one for each screen size.
+    c.header('datastar-selector', '.filter-options')
+    try {
+        const options =
+            p.kind === 'issue'
+                ? (await gh.labelFilters(p.owner, p.repo, p.state)).map((label) => ({ label }))
+                : (await gh.pullFilters(p.owner, p.repo, p.state)).map((review) => ({ review }))
+        return await c.html(<FilterOptions p={p} options={options} />)
+    } catch {
+        return c.html(<Failed class="filter-options" />)
+    }
+})
+
+const QUEUE_SIZE = 20
+
+app.get('/_/queue/:owner/:repo/:kind/:number{[0-9]+}', async (c) => {
+    const p = threadParams(c, kindParam(c))
+    const state = stateParam(c)
+    const { items } = await c.var.gh
+        .threads(p.owner, p.repo, p.kind, state, { first: QUEUE_SIZE })
+        .catch(() => ({ items: null }))
+    return c.html(<Queue p={p} state={state} items={items} />)
+})
+
+app.get('/_/timeline/:owner/:repo/:kind/:number{[0-9]+}', async (c) => {
+    const p = threadParams(c, kindParam(c))
+    const after = c.req.query('after') ?? ''
+    const id = moreId(after)
+    try {
+        const timeline = await c.var.gh.timeline(p.owner, p.repo, p.kind, p.number, after)
+        return await c.html(
+            <div id={id}>
+                <TimelineItems p={p} timeline={timeline} left={Number(c.req.query('left')) || 0} />
             </div>,
         )
+    } catch {
+        return c.html(<Failed id={id} />)
+    }
+})
+
+app.get('/_/commit-options/:owner/:repo/:number{[0-9]+}', async (c) => {
+    const p = diffParams(c)
+    try {
+        const { commits } = await c.var.gh.commits(p.owner, p.repo, p.number)
+        return await c.html(<CommitOptions p={p} commits={commits} />)
+    } catch {
+        return c.html(<Failed id="commit-options" />)
+    }
+})
+
+app.get('/_/expand/:owner/:repo/:number{[0-9]+}', async (c) => {
+    const p = diffParams(c)
+    const query = c.req.query()
+    const params: ExpandParams = {
+        p,
+        path: query.path ?? '',
+        sha: query.sha ?? '',
+        from: Number(query.from) || 1,
+        to: Number(query.to) || 0,
+        offset: Number(query.offset) || 0,
+        range: query.range ?? '',
+        section: query.section ?? '',
+    }
+    try {
+        const res = await c.var.gh.rawContents(p.owner, p.repo, params.path, params.sha)
+        return await c.html(<ExpandedLines {...params} text={await res.text()} />)
+    } catch {
+        return c.html(<DiffError path={params.path} to={params.to} />)
     }
 })
 
@@ -257,17 +458,22 @@ function started<T>(promise: Promise<T>) {
 }
 
 app.get('/', (c) => {
-    const repos = started(c.var.gh.myRepos())
-    return streamPage(c, <DashboardPage session={c.var.session} repos={repos} />, 'Dashboard')
+    const repos = started(c.var.gh.myRepos(6))
+    return streamPage(c, <DashboardPage session={c.var.session} repos={repos} />, 'Repositories')
 })
 
 app.get('/:owner', (c) => {
     const owner = c.req.param('owner')
+    if (!/^[\w-]+$/.test(owner)) {
+        return c.notFound()
+    }
     const page = pageParam(c)
-    const repos = started(c.var.gh.ownerRepos(owner, page))
+    const { session, gh } = c.var
+    const isViewer = owner.toLowerCase() === session.login.toLowerCase()
+    const result = started(gh.ownerRepos(owner, page, isViewer))
     return streamPage(
         c,
-        <OwnerPage session={c.var.session} owner={owner} page={page} repos={repos} />,
+        <OwnerPage session={session} owner={owner} page={page} result={result} />,
         owner,
     )
 })
@@ -277,7 +483,6 @@ app.get('/:owner/:repo', (c) => {
     const gh = c.var.gh
     const dirs = ['', ...parentDirs(p.path)]
     const info = started(gh.repoInfo(p.owner, p.repo))
-    const refs = started(gh.refs(p.owner, p.repo))
     const file = started(loadFileView(gh, p))
     const listings = started(
         Promise.all(dirs.map((dir) => gh.contents(p.owner, p.repo, dir, p.ref))).then(
@@ -305,11 +510,12 @@ app.get('/:owner/:repo', (c) => {
             session={c.var.session}
             owner={p.owner}
             repo={p.repo}
+            gitRef={p.ref}
             tab="code"
             info={info}
             githubUrl={githubUrl}
         >
-            <CodePage p={p} info={info} refs={refs} listings={listings} file={file} />
+            <CodePage p={p} info={info} listings={listings} file={file} />
         </RepoLayout>,
         p.path ? `${p.path} · ${p.owner}/${p.repo}` : `${p.owner}/${p.repo}`,
     )
@@ -317,68 +523,37 @@ app.get('/:owner/:repo', (c) => {
 
 // GitHub-style URLs: the ref and the path can both contain slashes, so match against the real refs.
 app.get('/:owner/:repo/:kind{blob|tree}/:rest{.+}', async (c) => {
-    const { owner, repo, rest } = c.req.param()
-    const segments = rest.split('/').filter(Boolean).map(decodeURIComponent)
-
-    let ref = segments[0]
-    let path = segments.slice(1).join('/')
-    try {
-        const refs = await c.var.gh.refs(owner, repo)
-        const all = new Set([...refs.branches, ...refs.tags])
-        for (let i = segments.length; i >= 1; i--) {
-            const candidate = segments.slice(0, i).join('/')
-            if (all.has(candidate)) {
-                ref = candidate
-                path = segments.slice(i).join('/')
-                break
-            }
-        }
-    } catch {
-        // Fall back to treating the first segment as the ref.
-    }
-
-    return c.redirect(codeHref({ owner, repo, ref }, path || undefined))
+    const { owner, repo } = repoParams(c)
+    const segments = c.req.param('rest').split('/').filter(Boolean).map(decodeURIComponent)
+    // Commit hashes aren't refs, so without a match the first segment is the ref.
+    const length = (await c.var.gh.resolveRef(owner, repo, segments).catch(() => 0)) || 1
+    const ref = segments.slice(0, length).join('/')
+    const path = segments.slice(length).join('/')
+    return c.redirect(
+        codeHref({ owner, repo, ref: ref === 'HEAD' ? undefined : ref }, path || undefined),
+    )
 })
 
-function listRoute(kind: 'pull' | 'issue') {
+function listRoute(kind: Kind) {
     return (c: Context<AppEnv>) => {
-        const owner = c.req.param('owner') ?? ''
-        const repo = c.req.param('repo') ?? ''
-        const state = stateParam(c)
-        const page = pageParam(c)
+        const p = listParams(c, kind)
         const gh = c.var.gh
-        const tab = kind === 'pull' ? 'pulls' : 'issues'
-        const info = started(gh.repoInfo(owner, repo))
-        const items = started(
-            (kind === 'pull'
-                ? gh.pulls(owner, repo, state, page)
-                : gh.issues(owner, repo, state, page)
-            ).then((items) => ({
-                items: items.filter((i) => kind === 'pull' || !('pull_request' in i)),
-                hasNext: items.length === 25,
-            })),
-        )
+        const info = started(gh.repoInfo(p.owner, p.repo))
+        const result = started(gh.threads(p.owner, p.repo, kind, p.state, p))
 
         return streamPage(
             c,
             <RepoLayout
                 session={c.var.session}
-                owner={owner}
-                repo={repo}
-                tab={tab}
+                owner={p.owner}
+                repo={p.repo}
+                tab={kind === 'pull' ? 'pulls' : 'issues'}
                 info={info}
-                githubUrl={`https://github.com/${owner}/${repo}/${tab}`}
+                githubUrl={`https://github.com${listBase(p)}`}
             >
-                <ListPage
-                    kind={kind}
-                    owner={owner}
-                    repo={repo}
-                    state={state}
-                    page={page}
-                    items={items}
-                />
+                <ListPage p={p} info={info} result={result} />
             </RepoLayout>,
-            `${kind === 'pull' ? 'Pull requests' : 'Issues'} · ${owner}/${repo}`,
+            `${listTitle(kind)} · ${p.owner}/${p.repo}`,
         )
     }
 }
@@ -386,57 +561,60 @@ function listRoute(kind: 'pull' | 'issue') {
 app.get('/:owner/:repo/pulls', listRoute('pull'))
 app.get('/:owner/:repo/issues', listRoute('issue'))
 
-function conversationRoute(kind: 'pull' | 'issue') {
+function threadRoute(kind: Kind, tab: 'conversation' | 'commits') {
     return (c: Context<AppEnv>) => {
-        const owner = c.req.param('owner') ?? ''
-        const repo = c.req.param('repo') ?? ''
-        const number = Number(c.req.param('number'))
+        const p = threadParams(c, kind)
         const gh = c.var.gh
-        const info = started(gh.repoInfo(owner, repo))
-        const detail: Promise<Detail> = started(
-            kind === 'pull'
-                ? gh.pull(owner, repo, number).then((data) => ({ kind, data }))
-                : gh.issue(owner, repo, number).then((data) => ({ kind, data })),
+        const info = started(gh.repoInfo(p.owner, p.repo))
+        const thread = started(gh.thread(p.owner, p.repo, kind, p.number))
+        const commits =
+            tab === 'commits' ? started(gh.commits(p.owner, p.repo, p.number)) : undefined
+        const queue = started(
+            thread.then(async ({ state }) => {
+                const side = state === 'open' || state === 'draft' ? 'open' : 'closed'
+                return (await gh.threads(p.owner, p.repo, kind, side, { first: QUEUE_SIZE })).items
+            }),
         )
-        const comments = started(loadComments(gh, owner, repo, number, detail))
-        const githubUrl = `https://github.com/${owner}/${repo}/${kind === 'pull' ? 'pull' : 'issues'}/${number}`
 
         return streamPage(
             c,
             <RepoLayout
                 session={c.var.session}
-                owner={owner}
-                repo={repo}
+                owner={p.owner}
+                repo={p.repo}
                 tab={kind === 'pull' ? 'pulls' : 'issues'}
                 info={info}
-                githubUrl={githubUrl}
+                githubUrl={`https://github.com${threadHref(p.owner, p.repo, p)}`}
             >
-                <DetailLayout
-                    detail={detail}
-                    owner={owner}
-                    repo={repo}
-                    tab={kind === 'pull' ? 'conversation' : undefined}
-                >
-                    <Conversation detail={detail} comments={comments} githubUrl={githubUrl} />
-                </DetailLayout>
+                <ThreadPage p={p} tab={tab} thread={thread} queue={queue} commits={commits} />
             </RepoLayout>,
-            `#${number} · ${owner}/${repo}`,
+            `#${p.number} · ${p.owner}/${p.repo}`,
         )
     }
 }
 
-app.get('/:owner/:repo/pull/:number{[0-9]+}', conversationRoute('pull'))
-app.get('/:owner/:repo/issues/:number{[0-9]+}', conversationRoute('issue'))
+app.get('/:owner/:repo/issues/:number{[0-9]+}', threadRoute('issue', 'conversation'))
+app.get('/:owner/:repo/pull/:number{[0-9]+}', threadRoute('pull', 'conversation'))
+app.get('/:owner/:repo/pull/:number{[0-9]+}/commits', threadRoute('pull', 'commits'))
 
 app.get('/:owner/:repo/pull/:number{[0-9]+}/files', (c) => {
-    const { owner, repo } = c.req.param()
-    const number = Number(c.req.param('number'))
+    const p = diffParams(c)
+    const { owner, repo, number, commit } = p
     const gh = c.var.gh
     const info = started(gh.repoInfo(owner, repo))
-    const pull = started(gh.pull(owner, repo, number))
+    const thread = started(gh.thread(owner, repo, 'pull', number))
     const files = started(
-        pull.then((pr) => gh.pullFiles(owner, repo, number, pr.changed_files ?? 0)),
+        commit
+            ? gh.commitFiles(owner, repo, commit)
+            : gh.pullFiles(
+                  owner,
+                  repo,
+                  number,
+                  thread.then(({ pull }) => pull?.changedFiles ?? 0),
+              ),
     )
+    // Threads sit on lines of the whole diff, which a single commit doesn't have.
+    const threads = commit ? Promise.resolve([]) : started(gh.diffThreads(owner, repo, number))
 
     return streamPage(
         c,
@@ -448,21 +626,7 @@ app.get('/:owner/:repo/pull/:number{[0-9]+}/files', (c) => {
             info={info}
             githubUrl={`https://github.com/${owner}/${repo}/pull/${number}/files`}
         >
-            <DetailLayout
-                detail={pull.then((data) => ({ kind: 'pull' as const, data }))}
-                owner={owner}
-                repo={repo}
-                tab="files"
-            >
-                {/* The header above already shows a failed pull request. */}
-                <Await
-                    promise={pull.then(
-                        () => files,
-                        () => null,
-                    )}
-                    render={(files) => files && <DiffViewer files={files} />}
-                />
-            </DetailLayout>
+            <DiffPage p={p} thread={thread} files={files} threads={threads} />
         </RepoLayout>,
         `Files · #${number} · ${owner}/${repo}`,
     )
@@ -471,14 +635,17 @@ app.get('/:owner/:repo/pull/:number{[0-9]+}/files', (c) => {
 app.notFound((c) => {
     c.status(404)
     return c.render(
-        <PageContainer>
-            <div class="py-16 text-center">
-                <h1 class="mb-2 text-2xl font-semibold">Page not found</h1>
-                <a href="/" class="text-link hover:underline">
-                    Back to dashboard
-                </a>
-            </div>
-        </PageContainer>,
+        <HomeLayout session={c.var.session} label="Repositories">
+            <Recovery
+                icon="search-x"
+                title="Page not found"
+                message="Check the address, or start from your repositories."
+            >
+                <Button icon="book-marked" href="/">
+                    My repositories
+                </Button>
+            </Recovery>
+        </HomeLayout>,
         { title: 'Not found' },
     )
 })
@@ -489,13 +656,20 @@ app.onError((error, c) => {
     }
     console.error(error)
     c.status(error instanceof GitHubError ? (error.status as 400) : 500)
+    if (c.req.path.startsWith('/_/')) {
+        return c.text(error.message)
+    }
+    // Signing in fails before there is a session.
+    const session = c.get('session') as AppEnv['Variables']['session'] | undefined
+    const content = <ErrorRecovery error={error} />
     return c.render(
-        <PageContainer>
-            <ErrorBox error={error} />
-            <a href="/" class="mx-4 text-link hover:underline">
-                Back to dashboard
-            </a>
-        </PageContainer>,
+        session ? (
+            <HomeLayout session={session} label="Repositories">
+                {content}
+            </HomeLayout>
+        ) : (
+            <div>{content}</div>
+        ),
         { title: 'Error' },
     )
 })

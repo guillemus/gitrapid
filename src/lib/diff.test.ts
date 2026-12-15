@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { computeInlineHighlights, type DiffLine } from './diff'
+import {
+    changedRanges,
+    computeInlineHighlights,
+    parseHunks,
+    splitRows,
+    type DiffLine,
+} from './diff'
 
 describe('computeInlineHighlights', () => {
     it('highlights word changes between remove/add pairs - server.preset to vite.config.ts example', () => {
@@ -156,5 +162,39 @@ describe('computeInlineHighlights', () => {
 
         expect(result[0]?.oldLineNumber).toBe(42)
         expect(result[1]?.newLineNumber).toBe(42)
+    })
+})
+
+describe('parseHunks', () => {
+    const patch = '@@ -1,3 +1,2 @@ fn()\n a\n-b\n-c\n+d\n@@ -9 +8 @@\n e'
+
+    it('restarts the line numbers at each hunk', () => {
+        const [first, second] = parseHunks(patch)
+        expect(first?.range).toBe('@@ -1,3 +1,2 @@')
+        expect(first?.section).toBe('fn()')
+        expect(second?.lines[0]).toMatchObject({ oldLineNumber: 9, newLineNumber: 8 })
+    })
+
+    it('pairs removed and added lines in the split view', () => {
+        const rows = splitRows(parseHunks(patch)[0]?.lines ?? [])
+        expect(rows.map(({ left, right }) => [left?.content, right?.content])).toEqual([
+            ['a', 'a'],
+            ['b', 'd'],
+            ['c', undefined],
+        ])
+    })
+})
+
+describe('changedRanges', () => {
+    it('marks small changes and skips rewritten lines', () => {
+        const ranges = (before: string, after: string) =>
+            changedRanges(
+                computeInlineHighlights([
+                    { type: 'remove', content: before },
+                    { type: 'add', content: after },
+                ])[1] as DiffLine,
+            )
+        expect(ranges('const foo = 1', 'const bar = 1')).toEqual([[6, 9]])
+        expect(ranges('abc', 'something else')).toEqual([])
     })
 })
