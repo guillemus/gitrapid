@@ -20,7 +20,7 @@ Tokens are stored in Postgres, in the `sessions` table (`db/schema.sql`). `mise 
 
 ```sh
 DATABASE_URL=postgres://... mise migrate
-bunx wrangler hyperdrive create gitrapid --connection-string=postgres://... --caching-disabled   # put the id in wrangler.jsonc
+bunx wrangler hyperdrive create gitrapid --connection-string=postgres://... --caching-disabled   # put the id in cloudflare.config.ts
 mise deploy
 ```
 

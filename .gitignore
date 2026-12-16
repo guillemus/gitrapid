@@ -36,3 +36,5 @@ plan.md
 .wrangler
 .dev.vars*
 .vercel
+
+.cloudflare/

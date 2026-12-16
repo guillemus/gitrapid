@@ -28,11 +28,10 @@ description = "Build, then run the built Worker locally"
 depends = ["build"]
 run = "vite preview"
 
-# Needs the Hyperdrive config in wrangler.jsonc (see README.md).
+# Needs the Hyperdrive config in cloudflare.config.ts (see README.md).
 [tasks.deploy]
 description = "Build and deploy to Cloudflare"
-depends = ["build"]
-run = "wrangler deploy"
+run = "cf deploy"
 
 [tasks.ts]
 description = "Type-check"
