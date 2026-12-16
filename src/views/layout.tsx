@@ -35,7 +35,7 @@ function AccountMenu({ session }: { session: Session }) {
     return (
         <details class="relative shrink-0" data-menu="true">
             <summary aria-label="Account" class="block rounded-full">
-                <Avatar src={ownerAvatar(session.login)} size={32} />
+                <Avatar src={ownerAvatar(session.login)} size={32} eager />
             </summary>
             <div class="absolute top-full right-0 z-50 mt-[9px] w-[248px] rounded-[11px] border border-line bg-pop p-1.5 shadow-pop">
                 <div class="mb-1.5 flex items-center gap-[11px] border-b border-border px-3 pt-2.5 pb-[15px]">
@@ -135,13 +135,11 @@ const tabsOf = (base: string): TabItem[] => [
     { tab: 'pulls', href: `${base}/pulls`, icon: 'git-pull-request', label: 'Pull requests' },
 ]
 
-function Tabs({ base, current, info }: { base: string; current: RepoTab; info?: RepoInfo }) {
-    const counts = { code: undefined, issues: info?.openIssues, pulls: info?.openPullRequests }
+function Tabs({ base, current }: { base: string; current: RepoTab }) {
     return (
-        <nav class="hidden gap-3 self-stretch md:flex">
+        <nav class="repo-only hidden gap-3 self-stretch md:flex">
             {tabsOf(base).map(({ tab, href, icon, label }) => {
                 const active = tab === current
-                const count = counts[tab]
                 return (
                     <a
                         href={href}
@@ -155,16 +153,6 @@ function Tabs({ base, current, info }: { base: string; current: RepoTab; info?: 
                     >
                         <Icon name={icon} size={17} class={active ? '' : 'text-muted-foreground'} />
                         {label}
-                        {count !== undefined && (
-                            <span
-                                class={cx(
-                                    'rounded-md px-1.5 text-xs leading-[17px] font-[550] tabular-nums',
-                                    active ? 'bg-accent' : 'bg-muted text-muted-foreground',
-                                )}
-                            >
-                                {count.toLocaleString('en-US')}
-                            </span>
-                        )}
                     </a>
                 )
             })}
@@ -202,18 +190,13 @@ export function RepoLayout(props: {
     const base = `/${props.owner}/${props.repo}`
     return (
         <div
-            class="flex min-h-dvh flex-col pb-[71px] md:pb-0"
+            class="flex min-h-dvh flex-col pb-[71px] md:pb-0 has-[.repo-missing]:[&_.repo-only]:hidden [&:not(:has(.repo-missing))_.repo-missing-label]:hidden"
             id="repo"
             data-repo={`${props.owner}/${props.repo}`}
             data-ref={props.gitRef}
         >
             <Dialogs />
-            <header
-                class={cx(
-                    bar,
-                    'has-[.repo-missing]:[&_.repo-only]:hidden [&:not(:has(.repo-missing))_.repo-missing-label]:hidden',
-                )}
-            >
+            <header class={bar}>
                 <Brand />
                 <Divider class="hidden md:block" />
                 <span class="repo-missing-label text-sm leading-5 font-[580]">Repositories</span>
@@ -240,17 +223,7 @@ export function RepoLayout(props: {
                     </button>
                 </div>
                 <span class="flex-1" />
-                <Await
-                    promise={props.info}
-                    render={(info) => <Tabs base={base} current={props.tab} info={info} />}
-                    error={(error) =>
-                        isMissing(error) ? (
-                            <span class="repo-missing" />
-                        ) : (
-                            <Tabs base={base} current={props.tab} />
-                        )
-                    }
-                />
+                <Tabs base={base} current={props.tab} />
                 <span class="hidden flex-1 md:block" />
                 <JumpField />
                 <JumpIcon />
@@ -268,12 +241,18 @@ export function RepoLayout(props: {
             </header>
             <BottomTabs base={base} current={props.tab} />
             <main class="flex flex-1 flex-col">
+                {props.children}
+                {/* Last, so the page doesn't wait for `info`. Its `.recovery` still hides the page. */}
                 <Await
                     promise={props.info}
                     render={() => null}
-                    error={(error) => <ErrorRecovery error={error} githubUrl={props.githubUrl} />}
+                    error={(error) => (
+                        <>
+                            {isMissing(error) && <span class="repo-missing" />}
+                            <ErrorRecovery error={error} githubUrl={props.githubUrl} />
+                        </>
+                    )}
                 />
-                {props.children}
             </main>
         </div>
     )

@@ -44,6 +44,16 @@
         color-scheme: light dark;
         scroll-padding-top: 8rem;
         scrollbar-color: var(--color-line) transparent;
+        overflow-y: auto;
+    }
+
+    /* The page is as wide as the window, so a scrollbar covers its padding and shifts nothing. */
+    body {
+        overflow-x: clip;
+    }
+
+    body > * {
+        width: 100vw;
     }
 
     *,

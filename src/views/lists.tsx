@@ -337,7 +337,9 @@ export function ListPage(props: {
             label: (
                 <>
                     {label}
-                    <span class="tabular-nums">{counts[state]?.toLocaleString('en-US')}</span>
+                    {!!counts[state] && (
+                        <span class="tabular-nums">{counts[state].toLocaleString('en-US')}</span>
+                    )}
                 </>
             ),
         })

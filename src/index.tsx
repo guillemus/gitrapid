@@ -260,6 +260,22 @@ app.get('/_/raw/:owner/:repo', async (c) => {
     })
 })
 
+app.get('/_/avatar/:login{[\\w-]+}', async (c) => {
+    const size = Math.min(Number(c.req.query('s')) || 96, 96)
+    const res = await fetch(`https://github.com/${c.req.param('login')}.png?size=${size}`)
+    const type = res.headers.get('Content-Type') ?? ''
+    if (!res.ok || !/^image\/(png|jpeg|gif|webp)$/.test(type)) {
+        return c.body(null, 404)
+    }
+    return new Response(res.body, {
+        headers: {
+            'Content-Type': type,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=86400, stale-while-revalidate=604800',
+        },
+    })
+})
+
 app.get('/_/go', (c) => {
     const input = (c.req.query('repo') ?? '')
         .trim()

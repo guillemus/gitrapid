@@ -199,7 +199,15 @@ export function CopyButton(props: {
     )
 }
 
-export function Avatar({ src, size }: { src?: string | null; size: number }) {
+export function Avatar({
+    src,
+    size,
+    eager,
+}: {
+    src?: string | null
+    size: number
+    eager?: boolean
+}) {
     const style = { width: `${size}px`, height: `${size}px` }
     if (!src) {
         return (
@@ -213,22 +221,25 @@ export function Avatar({ src, size }: { src?: string | null; size: number }) {
     }
     // Few sizes, so the browser can reuse an image it already has.
     const pixels = size <= 24 ? 48 : size <= 36 ? 72 : 96
-    const url = new URL(src)
-    url.searchParams.set(url.host === 'github.com' ? 'size' : 's', String(pixels))
+    // The base only matters for `ownerAvatar`, which has no host.
+    const url = new URL(src, 'https://avatar.invalid')
+    url.searchParams.set('s', String(pixels))
     return (
         <img
-            src={url.toString()}
+            src={src.startsWith('/') ? url.pathname + url.search : url.toString()}
             alt=""
             width={size}
             height={size}
             style={style}
             class="shrink-0 rounded-full bg-muted"
-            loading="lazy"
+            loading={eager ? 'eager' : 'lazy'}
+            decoding={eager ? 'sync' : 'async'}
         />
     )
 }
 
-export const ownerAvatar = (login: string) => `https://github.com/${login}.png`
+// Ours, because the browser can't cache github.com/<login>.png.
+export const ownerAvatar = (login: string) => `/_/avatar/${login}`
 
 export const Person = ({ actor, size }: { actor: Actor | null; size: number }) => (
     <Avatar src={actor?.avatarUrl} size={size} />
